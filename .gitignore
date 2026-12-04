@@ -1,0 +1,27 @@
+# Local configuration and credentials
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+.npmrc
+secrets/
+
+# Local data and generated output
+.local/
+target/
+node_modules/
+dist/
+coverage/
+*.log
+*.dump
+*.sql.gz
+
+# Editor and OS files
+.idea/
+.vscode/
+*.iml
+.DS_Store

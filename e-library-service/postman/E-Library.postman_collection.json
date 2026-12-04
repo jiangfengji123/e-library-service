@@ -1,0 +1,870 @@
+{
+  "info": {
+    "name": "E-Library Service - Borrowing and Returns",
+    "description": "Start the local service at http://127.0.0.1:8080. Send requests 01 through 10 in order, or run the collection with the Postman Collection Runner or Newman. All requests use collection variables. The two demo users borrow and return the same book, leaving it available at the end of the run.\n\nStep 01 clears bookId, fengjiLoanId and bobLoanId from the previous run. It then requests one available book using available=true and size=1. If all books are on loan, the test fails and the run stops. Return a demo book and rerun step 01. Each step saves a new ID only after its response passes all checks.\n\nIf a run stops midway and its variables are still available, resume with the first unfinished request. To return an outstanding loan, use step 06 for FengJi or step 09 for Bob. Starting Newman again resets the run variables. If you lose the variables or do not receive a borrow response, send a separate GET /me/loans request with the borrower's X-User-Id header. Find the loan by bookId and use its id to return the book. Then restart at step 01.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://127.0.0.1:8080",
+      "type": "string",
+      "description": "Base URL of the local service, without a trailing slash."
+    },
+    {
+      "key": "bookId",
+      "value": "",
+      "type": "string",
+      "description": "ID of the book selected in step 01 for this run."
+    },
+    {
+      "key": "fengjiLoanId",
+      "value": "",
+      "type": "string",
+      "description": "ID of the loan created for FengJi in step 03."
+    },
+    {
+      "key": "bobLoanId",
+      "value": "",
+      "type": "string",
+      "description": "ID of the loan created for Bob in step 08."
+    }
+  ],
+  "item": [
+    {
+      "name": "01. Select an available book",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.collectionVariables.unset(\"bookId\");",
+              "pm.collectionVariables.unset(\"fengjiLoanId\");",
+              "pm.collectionVariables.unset(\"bobLoanId\");"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"The catalog returns 200 and one available book\", function () {",
+              "    try {",
+              "        pm.response.to.have.status(200);",
+              "        const books = pm.response.json();",
+              "        pm.expect(books).to.be.an('array');",
+              "        pm.expect(books, 'No books are available. Return a demo book and rerun step 01.').not.to.be.empty;",
+              "        pm.expect(books, 'Expected exactly one book for size=1.').to.have.lengthOf(1);",
+              "        const book = books[0];",
+              "        pm.expect(book.available).to.equal(true);",
+              "        pm.expect(Number.isSafeInteger(book.id) && book.id > 0).to.equal(true);",
+              "        pm.collectionVariables.set('bookId', String(book.id));",
+              "    } catch (error) {",
+              "        if (pm.execution && pm.execution.setNextRequest) {",
+              "            pm.execution.setNextRequest(null);",
+              "        } else {",
+              "            postman.setNextRequest(null);",
+              "        }",
+              "        throw error;",
+              "    }",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json, application/problem+json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/books?available=true&size=1",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "books"
+          ],
+          "query": [
+            {
+              "key": "available",
+              "value": "true"
+            },
+            {
+              "key": "size",
+              "value": "1"
+            }
+          ]
+        },
+        "description": "Request one available book from the catalog and save its ID as bookId after the response passes all checks."
+      },
+      "response": []
+    },
+    {
+      "name": "02. View book details",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const requiredIds = [\"bookId\"];",
+              "for (const key of requiredIds) {",
+              "    const value = pm.collectionVariables.get(key);",
+              "    const valid = Number.isSafeInteger(Number(value)) && Number(value) > 0;",
+              "    // Pin request substitutions to this collection, even when an environment uses the same name.",
+              "    pm.variables.set(key, valid ? String(value) : '0');",
+              "    if (!valid) {",
+              "        for (const pathId of requiredIds) pm.variables.set(pathId, '0');",
+              "        const message = 'Missing ' + key + ' for this run. Complete the step that saves this ID first.';",
+              "        pm.test(message, function () { throw new Error(message); });",
+              "        if (pm.execution && pm.execution.setNextRequest) {",
+              "            pm.execution.setNextRequest(null);",
+              "        } else {",
+              "            postman.setNextRequest(null);",
+              "        }",
+              "        if (pm.execution && pm.execution.skipRequest) pm.execution.skipRequest();",
+              "        throw new Error(message);",
+              "    }",
+              "}"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"The book ID matches the selection and the book is available\", function () {",
+              "    try {",
+              "        pm.response.to.have.status(200);",
+              "        const book = pm.response.json();",
+              "        pm.expect(book.id).to.equal(Number(pm.collectionVariables.get('bookId')));",
+              "        pm.expect(book.title).to.be.a('string').and.not.empty;",
+              "        pm.expect(book.available).to.equal(true);",
+              "    } catch (error) {",
+              "        if (pm.execution && pm.execution.setNextRequest) {",
+              "            pm.execution.setNextRequest(null);",
+              "        } else {",
+              "            postman.setNextRequest(null);",
+              "        }",
+              "        throw error;",
+              "    }",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json, application/problem+json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/books/{{bookId}}",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "books",
+            "{{bookId}}"
+          ]
+        },
+        "description": "Look up the book selected in step 01 and check that it is available to borrow."
+      },
+      "response": []
+    },
+    {
+      "name": "03. Borrow the book as FengJi",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const requiredIds = [\"bookId\"];",
+              "for (const key of requiredIds) {",
+              "    const value = pm.collectionVariables.get(key);",
+              "    const valid = Number.isSafeInteger(Number(value)) && Number(value) > 0;",
+              "    // Pin request substitutions to this collection, even when an environment uses the same name.",
+              "    pm.variables.set(key, valid ? String(value) : '0');",
+              "    if (!valid) {",
+              "        for (const pathId of requiredIds) pm.variables.set(pathId, '0');",
+              "        const message = 'Missing ' + key + ' for this run. Complete the step that saves this ID first.';",
+              "        pm.test(message, function () { throw new Error(message); });",
+              "        if (pm.execution && pm.execution.setNextRequest) {",
+              "            pm.execution.setNextRequest(null);",
+              "        } else {",
+              "            postman.setNextRequest(null);",
+              "        }",
+              "        if (pm.execution && pm.execution.skipRequest) pm.execution.skipRequest();",
+              "        throw new Error(message);",
+              "    }",
+              "}"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"FengJi receives a loan ID for the selected book\", function () {",
+              "    try {",
+              "        pm.response.to.have.status(201);",
+              "        const loan = pm.response.json();",
+              "        pm.expect(loan.bookId).to.equal(Number(pm.collectionVariables.get('bookId')));",
+              "        pm.expect(loan.userId).to.equal('fengji');",
+              "        pm.expect(loan.returnedAt).to.equal(null);",
+              "        pm.expect(loan.borrowedAt).to.be.a('string').and.not.empty;",
+              "        pm.expect(Number.isSafeInteger(loan.id) && loan.id > 0).to.equal(true);",
+              "        pm.collectionVariables.set('fengjiLoanId', String(loan.id));",
+              "    } catch (error) {",
+              "        if (pm.execution && pm.execution.setNextRequest) {",
+              "            pm.execution.setNextRequest(null);",
+              "        } else {",
+              "            postman.setNextRequest(null);",
+              "        }",
+              "        throw error;",
+              "    }",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json, application/problem+json"
+          },
+          {
+            "key": "X-User-Id",
+            "value": "fengji"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/loans",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "loans"
+          ]
+        },
+        "description": "Borrow the selected book as FengJi and save the loan ID from the response.",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"bookId\": {{bookId}}\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "04. List FengJi's current loans",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const requiredIds = [\"bookId\", \"fengjiLoanId\"];",
+              "for (const key of requiredIds) {",
+              "    const value = pm.collectionVariables.get(key);",
+              "    const valid = Number.isSafeInteger(Number(value)) && Number(value) > 0;",
+              "    // Pin request substitutions to this collection, even when an environment uses the same name.",
+              "    pm.variables.set(key, valid ? String(value) : '0');",
+              "    if (!valid) {",
+              "        for (const pathId of requiredIds) pm.variables.set(pathId, '0');",
+              "        const message = 'Missing ' + key + ' for this run. Complete the step that saves this ID first.';",
+              "        pm.test(message, function () { throw new Error(message); });",
+              "        if (pm.execution && pm.execution.setNextRequest) {",
+              "            pm.execution.setNextRequest(null);",
+              "        } else {",
+              "            postman.setNextRequest(null);",
+              "        }",
+              "        if (pm.execution && pm.execution.skipRequest) pm.execution.skipRequest();",
+              "        throw new Error(message);",
+              "    }",
+              "}"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"FengJi's current loans include the loan from step 03\", function () {",
+              "    try {",
+              "        pm.response.to.have.status(200);",
+              "        const loans = pm.response.json();",
+              "        pm.expect(loans).to.be.an('array');",
+              "        const loan = loans.find(item => item.id === Number(pm.collectionVariables.get('fengjiLoanId')));",
+              "        pm.expect(loan, 'Could not find the loan from step 03 for FengJi.').to.exist;",
+              "        pm.expect(loan.userId).to.equal('fengji');",
+              "        pm.expect(loan.bookId).to.equal(Number(pm.collectionVariables.get('bookId')));",
+              "        pm.expect(loan.returnedAt).to.equal(null);",
+              "    } catch (error) {",
+              "        if (pm.execution && pm.execution.setNextRequest) {",
+              "            pm.execution.setNextRequest(null);",
+              "        } else {",
+              "            postman.setNextRequest(null);",
+              "        }",
+              "        throw error;",
+              "    }",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json, application/problem+json"
+          },
+          {
+            "key": "X-User-Id",
+            "value": "fengji"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/me/loans",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "me",
+            "loans"
+          ]
+        },
+        "description": "Check that the loan from step 03 appears in FengJi's current loans. The list may also include other books."
+      },
+      "response": []
+    },
+    {
+      "name": "05. Try to borrow the same book as Bob (expect 409)",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const requiredIds = [\"bookId\", \"fengjiLoanId\"];",
+              "for (const key of requiredIds) {",
+              "    const value = pm.collectionVariables.get(key);",
+              "    const valid = Number.isSafeInteger(Number(value)) && Number(value) > 0;",
+              "    // Pin request substitutions to this collection, even when an environment uses the same name.",
+              "    pm.variables.set(key, valid ? String(value) : '0');",
+              "    if (!valid) {",
+              "        for (const pathId of requiredIds) pm.variables.set(pathId, '0');",
+              "        const message = 'Missing ' + key + ' for this run. Complete the step that saves this ID first.';",
+              "        pm.test(message, function () { throw new Error(message); });",
+              "        if (pm.execution && pm.execution.setNextRequest) {",
+              "            pm.execution.setNextRequest(null);",
+              "        } else {",
+              "            postman.setNextRequest(null);",
+              "        }",
+              "        if (pm.execution && pm.execution.skipRequest) pm.execution.skipRequest();",
+              "        throw new Error(message);",
+              "    }",
+              "}"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Bob receives 409 Conflict while the book is on loan\", function () {",
+              "    try {",
+              "        pm.response.to.have.status(409);",
+              "        const problem = pm.response.json();",
+              "        pm.expect(problem.status).to.equal(409);",
+              "        pm.expect(problem.detail).to.be.a('string').and.not.empty;",
+              "    } catch (error) {",
+              "        if (pm.execution && pm.execution.setNextRequest) {",
+              "            pm.execution.setNextRequest(null);",
+              "        } else {",
+              "            postman.setNextRequest(null);",
+              "        }",
+              "        throw error;",
+              "    }",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json, application/problem+json"
+          },
+          {
+            "key": "X-User-Id",
+            "value": "bob"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/loans",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "loans"
+          ]
+        },
+        "description": "Attempt to borrow the book while FengJi still holds it. Bob should receive 409 Conflict.",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"bookId\": {{bookId}}\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "06. Return the book as FengJi",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const requiredIds = [\"fengjiLoanId\"];",
+              "for (const key of requiredIds) {",
+              "    const value = pm.collectionVariables.get(key);",
+              "    const valid = Number.isSafeInteger(Number(value)) && Number(value) > 0;",
+              "    // Pin request substitutions to this collection, even when an environment uses the same name.",
+              "    pm.variables.set(key, valid ? String(value) : '0');",
+              "    if (!valid) {",
+              "        for (const pathId of requiredIds) pm.variables.set(pathId, '0');",
+              "        const message = 'Missing ' + key + ' for this run. Complete the step that saves this ID first.';",
+              "        pm.test(message, function () { throw new Error(message); });",
+              "        if (pm.execution && pm.execution.setNextRequest) {",
+              "            pm.execution.setNextRequest(null);",
+              "        } else {",
+              "            postman.setNextRequest(null);",
+              "        }",
+              "        if (pm.execution && pm.execution.skipRequest) pm.execution.skipRequest();",
+              "        throw new Error(message);",
+              "    }",
+              "}"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"FengJi's return succeeds with 204 No Content\", function () {",
+              "    try {",
+              "        pm.response.to.have.status(204);",
+              "        pm.expect(pm.response.text()).to.equal('');",
+              "    } catch (error) {",
+              "        if (pm.execution && pm.execution.setNextRequest) {",
+              "            pm.execution.setNextRequest(null);",
+              "        } else {",
+              "            postman.setNextRequest(null);",
+              "        }",
+              "        throw error;",
+              "    }",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json, application/problem+json"
+          },
+          {
+            "key": "X-User-Id",
+            "value": "fengji"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/loans/{{fengjiLoanId}}/return",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "loans",
+            "{{fengjiLoanId}}",
+            "return"
+          ]
+        },
+        "description": "Return the book using the loan ID saved for FengJi in step 03."
+      },
+      "response": []
+    },
+    {
+      "name": "07. Confirm the return in FengJi's current loans",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const requiredIds = [\"fengjiLoanId\"];",
+              "for (const key of requiredIds) {",
+              "    const value = pm.collectionVariables.get(key);",
+              "    const valid = Number.isSafeInteger(Number(value)) && Number(value) > 0;",
+              "    // Pin request substitutions to this collection, even when an environment uses the same name.",
+              "    pm.variables.set(key, valid ? String(value) : '0');",
+              "    if (!valid) {",
+              "        for (const pathId of requiredIds) pm.variables.set(pathId, '0');",
+              "        const message = 'Missing ' + key + ' for this run. Complete the step that saves this ID first.';",
+              "        pm.test(message, function () { throw new Error(message); });",
+              "        if (pm.execution && pm.execution.setNextRequest) {",
+              "            pm.execution.setNextRequest(null);",
+              "        } else {",
+              "            postman.setNextRequest(null);",
+              "        }",
+              "        if (pm.execution && pm.execution.skipRequest) pm.execution.skipRequest();",
+              "        throw new Error(message);",
+              "    }",
+              "}"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"FengJi's current loans no longer include the returned loan\", function () {",
+              "    try {",
+              "        pm.response.to.have.status(200);",
+              "        const loans = pm.response.json();",
+              "        pm.expect(loans).to.be.an('array');",
+              "        const id = Number(pm.collectionVariables.get('fengjiLoanId'));",
+              "        pm.expect(loans.some(loan => loan.id === id)).to.equal(false);",
+              "    } catch (error) {",
+              "        if (pm.execution && pm.execution.setNextRequest) {",
+              "            pm.execution.setNextRequest(null);",
+              "        } else {",
+              "            postman.setNextRequest(null);",
+              "        }",
+              "        throw error;",
+              "    }",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json, application/problem+json"
+          },
+          {
+            "key": "X-User-Id",
+            "value": "fengji"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/me/loans",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "me",
+            "loans"
+          ]
+        },
+        "description": "Check that the returned loan has disappeared from FengJi's current loans. Other loans may still appear."
+      },
+      "response": []
+    },
+    {
+      "name": "08. Borrow the returned book as Bob",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const requiredIds = [\"bookId\", \"fengjiLoanId\"];",
+              "for (const key of requiredIds) {",
+              "    const value = pm.collectionVariables.get(key);",
+              "    const valid = Number.isSafeInteger(Number(value)) && Number(value) > 0;",
+              "    // Pin request substitutions to this collection, even when an environment uses the same name.",
+              "    pm.variables.set(key, valid ? String(value) : '0');",
+              "    if (!valid) {",
+              "        for (const pathId of requiredIds) pm.variables.set(pathId, '0');",
+              "        const message = 'Missing ' + key + ' for this run. Complete the step that saves this ID first.';",
+              "        pm.test(message, function () { throw new Error(message); });",
+              "        if (pm.execution && pm.execution.setNextRequest) {",
+              "            pm.execution.setNextRequest(null);",
+              "        } else {",
+              "            postman.setNextRequest(null);",
+              "        }",
+              "        if (pm.execution && pm.execution.skipRequest) pm.execution.skipRequest();",
+              "        throw new Error(message);",
+              "    }",
+              "}"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Bob receives a loan ID for the returned book\", function () {",
+              "    try {",
+              "        pm.response.to.have.status(201);",
+              "        const loan = pm.response.json();",
+              "        pm.expect(loan.bookId).to.equal(Number(pm.collectionVariables.get('bookId')));",
+              "        pm.expect(loan.userId).to.equal('bob');",
+              "        pm.expect(loan.returnedAt).to.equal(null);",
+              "        pm.expect(loan.borrowedAt).to.be.a('string').and.not.empty;",
+              "        pm.expect(Number.isSafeInteger(loan.id) && loan.id > 0).to.equal(true);",
+              "        pm.collectionVariables.set('bobLoanId', String(loan.id));",
+              "    } catch (error) {",
+              "        if (pm.execution && pm.execution.setNextRequest) {",
+              "            pm.execution.setNextRequest(null);",
+              "        } else {",
+              "            postman.setNextRequest(null);",
+              "        }",
+              "        throw error;",
+              "    }",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json, application/problem+json"
+          },
+          {
+            "key": "X-User-Id",
+            "value": "bob"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/loans",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "loans"
+          ]
+        },
+        "description": "Borrow the same book as Bob after FengJi's return and save Bob's new loan ID.",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"bookId\": {{bookId}}\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "09. Return the book as Bob",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const requiredIds = [\"bobLoanId\"];",
+              "for (const key of requiredIds) {",
+              "    const value = pm.collectionVariables.get(key);",
+              "    const valid = Number.isSafeInteger(Number(value)) && Number(value) > 0;",
+              "    // Pin request substitutions to this collection, even when an environment uses the same name.",
+              "    pm.variables.set(key, valid ? String(value) : '0');",
+              "    if (!valid) {",
+              "        for (const pathId of requiredIds) pm.variables.set(pathId, '0');",
+              "        const message = 'Missing ' + key + ' for this run. Complete the step that saves this ID first.';",
+              "        pm.test(message, function () { throw new Error(message); });",
+              "        if (pm.execution && pm.execution.setNextRequest) {",
+              "            pm.execution.setNextRequest(null);",
+              "        } else {",
+              "            postman.setNextRequest(null);",
+              "        }",
+              "        if (pm.execution && pm.execution.skipRequest) pm.execution.skipRequest();",
+              "        throw new Error(message);",
+              "    }",
+              "}"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Bob's return succeeds with 204 No Content\", function () {",
+              "    try {",
+              "        pm.response.to.have.status(204);",
+              "        pm.expect(pm.response.text()).to.equal('');",
+              "    } catch (error) {",
+              "        if (pm.execution && pm.execution.setNextRequest) {",
+              "            pm.execution.setNextRequest(null);",
+              "        } else {",
+              "            postman.setNextRequest(null);",
+              "        }",
+              "        throw error;",
+              "    }",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json, application/problem+json"
+          },
+          {
+            "key": "X-User-Id",
+            "value": "bob"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/loans/{{bobLoanId}}/return",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "loans",
+            "{{bobLoanId}}",
+            "return"
+          ]
+        },
+        "description": "Return the book using the loan ID saved for Bob in step 08."
+      },
+      "response": []
+    },
+    {
+      "name": "10. Confirm the book is available again",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const requiredIds = [\"bookId\", \"bobLoanId\"];",
+              "for (const key of requiredIds) {",
+              "    const value = pm.collectionVariables.get(key);",
+              "    const valid = Number.isSafeInteger(Number(value)) && Number(value) > 0;",
+              "    // Pin request substitutions to this collection, even when an environment uses the same name.",
+              "    pm.variables.set(key, valid ? String(value) : '0');",
+              "    if (!valid) {",
+              "        for (const pathId of requiredIds) pm.variables.set(pathId, '0');",
+              "        const message = 'Missing ' + key + ' for this run. Complete the step that saves this ID first.';",
+              "        pm.test(message, function () { throw new Error(message); });",
+              "        if (pm.execution && pm.execution.setNextRequest) {",
+              "            pm.execution.setNextRequest(null);",
+              "        } else {",
+              "            postman.setNextRequest(null);",
+              "        }",
+              "        if (pm.execution && pm.execution.skipRequest) pm.execution.skipRequest();",
+              "        throw new Error(message);",
+              "    }",
+              "}"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"The selected book is available again\", function () {",
+              "    try {",
+              "        pm.response.to.have.status(200);",
+              "        const book = pm.response.json();",
+              "        pm.expect(book.id).to.equal(Number(pm.collectionVariables.get('bookId')));",
+              "        pm.expect(book.title).to.be.a('string').and.not.empty;",
+              "        pm.expect(book.available).to.equal(true);",
+              "    } catch (error) {",
+              "        if (pm.execution && pm.execution.setNextRequest) {",
+              "            pm.execution.setNextRequest(null);",
+              "        } else {",
+              "            postman.setNextRequest(null);",
+              "        }",
+              "        throw error;",
+              "    }",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json, application/problem+json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/books/{{bookId}}",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "books",
+            "{{bookId}}"
+          ]
+        },
+        "description": "Check the book's details after both users have returned it. It should be available to borrow again."
+      },
+      "response": []
+    }
+  ]
+}

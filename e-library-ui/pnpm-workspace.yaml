@@ -1,0 +1,6 @@
+allowBuilds:
+  esbuild: true
+
+# The WASM build works with macOS Node hosts that enforce library signature checks.
+overrides:
+  rollup: npm:@rollup/wasm-node@4.69.3
